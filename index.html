@@ -457,7 +457,11 @@ function texto(t, x, y, tam, cor = '#fff', alinhar = 'center') {
 }
 
 function desenhar() {
-  ctx.setTransform(escala * dpr, 0, 0, escala * dpr, 0, 0);
+  // celular em pé: a fase fica centralizada na altura, com céu em cima e terra embaixo
+  const sobra = Math.max(0, cv.height / dpr - ALT * escala) / 2;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (sobra > 0) { const t = TEMAS[estado === 'titulo' ? 0 : faseN]; ctx.fillStyle = t.ceu[0]; ctx.fillRect(0, 0, cv.width, sobra + 2); ctx.fillStyle = t.chao; ctx.fillRect(0, sobra + ALT * escala - 2, cv.width, sobra + 4); }
+  ctx.setTransform(escala * dpr, 0, 0, escala * dpr, 0, sobra * dpr);
   if (estado === 'titulo') return telaTitulo();
   const tema = TEMAS[faseN];
   const cam = Math.max(0, Math.min(LW * T - LARG, luna.x - LARG * .4));
