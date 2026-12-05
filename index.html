@@ -229,7 +229,7 @@ let vidas = 3, ossosFase = 0, estado = 'titulo', pausado = false, msgT = 0, msg 
 
 function iniciarFase(n) {
   faseN = n; tema = TEMAS[n]; checkX = 0; checkAtivo = false; gerarFase(n);
-  ossosFase = 0; vidas = 3; tempoFase = 0; turbo = 0; introT = 2.2; pausado = false;
+  ossosFase = 0; etapaGordura = 0; vidas = 3; tempoFase = 0; turbo = 0; introT = 2.2; pausado = false;
   poder = prog.inicial && prog.poderes[prog.inicial] ? prog.inicial : null;
   posicionar(2 * T); estado = 'jogando'; som('latido');
 }
@@ -312,6 +312,14 @@ function confirmar() {
 }
 function alternarPausa() { if (estado === 'jogando') pausado = !pausado; }
 function avisar(t) { msg = t; msgT = 2.2; }
+// A Luna engorda conforme come ossos na fase (fica bem gordinha com 60)
+const OSSOS_GORDA = 60;
+function gordura() { return Math.min(1, ossosFase / OSSOS_GORDA); }
+let etapaGordura = 0;
+function checarGordura() {
+  const etapas = [[15, '😋 Nham! A Luna tá ficando cheinha'], [35, '🐶 A Luna tá gordinha!'], [60, '🐷 A Luna virou uma bolinha de pelo!']];
+  while (etapaGordura < etapas.length && ossosFase >= etapas[etapaGordura][0]) { avisar(etapas[etapaGordura][1]); etapaGordura++; }
+}
 
 // =====================================================================
 //  Mapa das fases
@@ -411,6 +419,7 @@ function atualizar(dt) {
 
   // --- Ossos
   for (const o of ossos) if (!o.pego && tocou(luna, o)) { o.pego = true; ossosFase++; som('osso'); particulas.push({ tipo: 'brilho', x: o.x + 8, y: o.y + 8, t: .35 }); }
+  checarGordura();
 
   // --- Entidades
   for (const e of ents) {
@@ -541,19 +550,27 @@ function desenharLuna(x, y, lado, passo, noAr, s = 1, extra = {}) {
     ctx.strokeStyle = contorno;
   }
   // sombra no chão
-  if (!noAr) { ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.ellipse(0, 0, 15, 3, 0, 0, Math.PI * 2); ctx.fill(); }
+  // gordura: 0 = magrinha, 1 = bem gordinha (cresce com os ossos comidos na fase)
+  const g = Math.max(0, Math.min(1, extra.gordura || 0));
+  if (!noAr) { ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.ellipse(0, 0, 15 + 8 * g, 3 + g, 0, 0, Math.PI * 2); ctx.fill(); }
   ctx.translate(0, pula);
   ctx.fillStyle = sombra;
-  [[-10, perna], [-5, -perna], [5, perna], [10, -perna]].forEach(([px, o]) => { ctx.beginPath(); ctx.roundRect(px - 2.5, -9 + (noAr ? -2 : 0) + Math.min(0, o * .4), 5, 9, 2.4); ctx.fill(); ctx.stroke(); });
+  [[-10, perna], [-5, -perna], [5, perna], [10, -perna]].forEach(([px, o]) => { px *= 1 + .35 * g; ctx.beginPath(); ctx.roundRect(px - 2.5 - g, -9 + (noAr ? -2 : 0) + Math.min(0, o * .4), 5 + 2 * g, 9, 2.4); ctx.fill(); ctx.stroke(); });
   // rabo
   const ab = Math.sin(t * 11) * .5;
-  ctx.save(); ctx.translate(-13, -15); ctx.rotate(-.9 + ab);
+  ctx.save(); ctx.translate(-13 - 8 * g, -15 - 2 * g); ctx.rotate(-.9 + ab);
   ctx.fillStyle = corpo; ctx.beginPath(); ctx.ellipse(0, -6, 3.6, 7.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
-  // corpo
-  const gr = ctx.createLinearGradient(0, -24, 0, -5); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#ececf4');
-  ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(-1, -14, 14, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // corpo (balança quando está gordinha)
+  const balanco = noAr ? 0 : Math.sin(passo * 12) * 1.2 * g;
+  const rx = 14 + 8 * g + balanco * .5, ry = 9 + 5 * g - balanco, cy = -14 - 1.5 * g;
+  const gr = ctx.createLinearGradient(0, cy - ry, 0, cy + ry); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#ececf4');
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(-1, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // barriguinha rosada
+  if (g > .2) { ctx.fillStyle = `rgba(255,190,205,${.25 + g * .35})`; ctx.beginPath(); ctx.ellipse(2 + 3 * g, cy + ry * .45, rx * .45, ry * .4, 0, 0, Math.PI * 2); ctx.fill(); }
   // mancha creme nas costas
-  ctx.fillStyle = 'rgba(255,226,190,.55)'; ctx.beginPath(); ctx.ellipse(-5, -19, 5, 3, -.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,226,190,.55)'; ctx.beginPath(); ctx.ellipse(-5 - 3 * g, cy - ry * .55, 5 + 2 * g, 3, -.2, 0, Math.PI * 2); ctx.fill();
+  // a cabeça vai para frente e para cima conforme o corpo cresce
+  ctx.translate(5 * g, -3 * g);
   // cabeça
   ctx.fillStyle = corpo; ctx.beginPath(); ctx.arc(11, -22, 8.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.ellipse(18, -19.5, 5, 3.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -566,7 +583,7 @@ function desenharLuna(x, y, lado, passo, noAr, s = 1, extra = {}) {
   ctx.fillStyle = '#222';
   if (luna.piscar < 0 && s === 1) ctx.fillRect(12, -24.3, 3.4, 1.2);
   else { ctx.beginPath(); ctx.arc(13.6, -24, 2, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(14.2, -24.7, .75, 0, Math.PI * 2); ctx.fill(); }
-  ctx.fillStyle = 'rgba(255,130,165,.55)'; ctx.beginPath(); ctx.arc(12, -19, 1.9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,130,165,.55)'; ctx.beginPath(); ctx.arc(12 - g, -19 + g * .5, 1.9 + 1.6 * g, 0, Math.PI * 2); ctx.fill();
   if (!noAr) { ctx.fillStyle = '#ff7a9a'; ctx.beginPath(); ctx.ellipse(18, -15.6, 1.8, 2.6, 0, 0, Math.PI * 2); ctx.fill(); }
   // coleira
   ctx.fillStyle = '#ff4f8b'; ctx.beginPath(); ctx.roundRect(4, -17.2, 8, 3.4, 1.5); ctx.fill();
@@ -1029,7 +1046,7 @@ function telaJogo() {
   }
   if (!(luna.inv > 0 && Math.floor(luna.inv * 12) % 2)) {
     if (turbo > 0) { ctx.save(); ctx.shadowColor = `hsl(${agora * 400 % 360},90%,60%)`; ctx.shadowBlur = 16; }
-    desenharLuna(luna.x, luna.y, luna.lado, luna.passo, !luna.chao, 1, { asas: poder === 'asas', escudo: poder === 'escudo' });
+    desenharLuna(luna.x, luna.y, luna.lado, luna.passo, !luna.chao, 1, { asas: poder === 'asas', escudo: poder === 'escudo', gordura: gordura() });
     if (turbo > 0) ctx.restore();
   }
   ctx.restore();
@@ -1065,6 +1082,8 @@ function telaJogo() {
     cortina();
     const ultima = faseN + 1 >= TEMAS.length;
     texto(ultima ? '🏆 Você zerou o jogo!' : '🏠 Luna chegou em casa!', LARG / 2, ALT / 2 - 60, 32, '#ffe35a');
+    desenharLuna(LARG / 2 - 34, ALT / 2 - 150, 1, performance.now() / 120, false, 2.2, { gordura: gordura() });
+    texto(gordura() >= 1 ? '🐷 Barriguinha cheia!' : gordura() >= .5 ? '😋 Bem alimentada!' : '🦴 Ainda cabe mais osso...', LARG / 2, ALT / 2 + 100, 15, '#fff');
     desenharOsso(LARG / 2 - 50, ALT / 2 - 18, 1.6); texto(`${ossosFase}`, LARG / 2 - 30, ALT / 2 - 10, 26, '#fff', 'left');
     texto(`Recorde: ${prog.recordes[faseN] || 0}`, LARG / 2 + 70, ALT / 2 - 12, 16, '#fff');
     if (fimT <= 0) botaoDesenhado(LARG / 2 - 120, ALT / 2 + 20, 240, 50, ultima ? '🗺️ Voltar ao mapa' : 'Próxima fase ▶', confirmar);
